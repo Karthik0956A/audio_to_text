@@ -15,6 +15,7 @@ import argparse
 import sys
 from pathlib import Path
 from audio_transcriber import AudioTranscriber
+from text_summarizer import TextSummarizer
 
 
 def main():
@@ -92,6 +93,40 @@ Examples:
         help='Device to run on (default: cpu)'
     )
     
+    # Summarization options
+    parser.add_argument(
+        '--summarize',
+        action='store_true',
+        help='Summarize the transcribed text using Groq API'
+    )
+    
+    parser.add_argument(
+        '--groq-api-key',
+        type=str,
+        default=None,
+        help='Groq API key for summarization (or set GROQ_API_KEY env variable)'
+    )
+    
+    parser.add_argument(
+        '--groq-model',
+        type=str,
+        default='llama-3.3-70b-versatile',
+        help='Groq model to use for summarization (default: llama-3.3-70b-versatile)'
+    )
+    
+    parser.add_argument(
+        '--max-bullets',
+        type=int,
+        default=10,
+        help='Maximum number of bullet points in summary (default: 10)'
+    )
+    
+    parser.add_argument(
+        '--structured-summary',
+        action='store_true',
+        help='Use structured summary format (Main Topics, Key Points, Action Items, Decisions)'
+    )
+    
     args = parser.parse_args()
     
     # Validate input file
@@ -123,6 +158,52 @@ Examples:
                 verbose=args.verbose
             )
             print(f"\nTranscription saved to: {output_path}")
+            
+            # Summarize if requested and save to separate file
+            if args.summarize:
+                try:
+                    if args.verbose:
+                        print("\nGenerating summary...")
+                    
+                    # Read the transcribed text
+                    with open(output_path, 'r', encoding='utf-8') as f:
+                        text = f.read()
+                    
+                    summarizer = TextSummarizer(
+                        api_key=args.groq_api_key,
+                        model=args.groq_model
+                    )
+                    
+                    # Generate summary
+                    if args.structured_summary:
+                        result = summarizer.summarize_with_structure(
+                            text,
+                            verbose=args.verbose
+                        )
+                        summary_text = result['raw']
+                    else:
+                        summary_text = summarizer.summarize_to_bullets(
+                            text,
+                            max_bullets=args.max_bullets,
+                            verbose=args.verbose
+                        )
+                    
+                    # Save summary to file
+                    summary_path = Path(output_path).with_suffix('.summary.txt')
+                    with open(summary_path, 'w', encoding='utf-8') as f:
+                        f.write(summary_text)
+                    
+                    print(f"Summary saved to: {summary_path}")
+                    
+                    # Also print the summary
+                    print("\n" + "="*70)
+                    print("SUMMARY")
+                    print("="*70)
+                    print(summary_text)
+                    print("="*70)
+                
+                except Exception as e:
+                    print(f"\nWarning: Summarization failed: {e}", file=sys.stderr)
         
         else:
             # Print to stdout
@@ -149,6 +230,42 @@ Examples:
                 print("="*70)
                 print(text)
                 print("="*70)
+                
+                # Summarize if requested
+                if args.summarize:
+                    try:
+                        if args.verbose:
+                            print("\nGenerating summary...")
+                        
+                        summarizer = TextSummarizer(
+                            api_key=args.groq_api_key,
+                            model=args.groq_model
+                        )
+                        
+                        if args.structured_summary:
+                            result = summarizer.summarize_with_structure(
+                                text,
+                                verbose=args.verbose
+                            )
+                            print("\n" + "="*70)
+                            print("STRUCTURED SUMMARY")
+                            print("="*70)
+                            print(result['raw'])
+                            print("="*70)
+                        else:
+                            summary = summarizer.summarize_to_bullets(
+                                text,
+                                max_bullets=args.max_bullets,
+                                verbose=args.verbose
+                            )
+                            print("\n" + "="*70)
+                            print("SUMMARY")
+                            print("="*70)
+                            print(summary)
+                            print("="*70)
+                    
+                    except Exception as e:
+                        print(f"\nWarning: Summarization failed: {e}", file=sys.stderr)
     
     except Exception as e:
         print(f"Error: {e}", file=sys.stderr)

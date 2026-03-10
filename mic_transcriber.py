@@ -126,24 +126,30 @@ class MicrophoneTranscriber:
                         print(f"Status: {status}")
                     self.recording.append(indata.copy())
                 
-                with sd.InputStream(
-                    samplerate=self.sample_rate,
-                    channels=self.channels,
-                    device=device_id,
-                    callback=callback,
-                    dtype='float32'
-                ):
-                    print("Press Ctrl+C to stop recording...")
-                    sd.sleep(-1)  # Sleep forever until interrupted
+                try:
+                    with sd.InputStream(
+                        samplerate=self.sample_rate,
+                        channels=self.channels,
+                        device=device_id,
+                        callback=callback,
+                        dtype='float32'
+                    ):
+                        print("Press Ctrl+C to stop recording...")
+                        while True:
+                            sd.sleep(100)  # Sleep in small intervals
+                except KeyboardInterrupt:
+                    print("\n✓ Recording stopped")
                 
-                audio_data = np.concatenate(self.recording, axis=0)
+                # Concatenate all recorded chunks
+                if len(self.recording) > 0:
+                    audio_data = np.concatenate(self.recording, axis=0)
+                else:
+                    audio_data = np.array([]).reshape(0, self.channels)
         
         except KeyboardInterrupt:
-            print("\n✓ Recording stopped")
-            if not duration:
-                audio_data = np.concatenate(self.recording, axis=0)
-            else:
-                raise
+            # Handle Ctrl+C during fixed duration recording
+            print("\n✓ Recording interrupted")
+            raise
         
         print(f"✓ Recorded {len(audio_data) / self.sample_rate:.2f} seconds of audio")
         return audio_data
